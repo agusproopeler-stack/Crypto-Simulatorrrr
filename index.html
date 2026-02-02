@@ -1,0 +1,1117 @@
+<!doctype html>
+<html lang="id" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Virtual Investment Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/_sdk/data_sdk.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <style>
+    body { box-sizing: border-box; }
+    * { font-family: 'Space Grotesk', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    
+    @keyframes pulse-green { 0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); } 50% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); } }
+    @keyframes pulse-red { 0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); } 50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); } }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes ticker { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    
+    .price-up { color: #22c55e; animation: pulse-green 1s ease-in-out; }
+    .price-down { color: #ef4444; animation: pulse-red 1s ease-in-out; }
+    .slide-in { animation: slideIn 0.3s ease-out; }
+    .ticker-scroll { animation: ticker 30s linear infinite; }
+    
+    .glass { background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(12px); border: 1px solid rgba(148, 163, 184, 0.1); }
+    .card-hover { transition: all 0.3s ease; }
+    .card-hover:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3); }
+    
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+    
+    .tab-active { background: linear-gradient(135deg, #3b82f6, #8b5cf6); }
+    .glow-blue { box-shadow: 0 0 20px rgba(59, 130, 246, 0.5); }
+    .glow-green { box-shadow: 0 0 20px rgba(34, 197, 94, 0.3); }
+    
+    .leaderboard-scroll { max-height: 600px; overflow-y: auto; }
+    .rank-badge { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 8px; font-weight: bold; }
+    .rank-1 { background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #000; }
+    .rank-2 { background: linear-gradient(135deg, #e5e7eb, #d1d5db); color: #000; }
+    .rank-3 { background: linear-gradient(135deg, #f97316, #ea580c); color: #fff; }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+ </head>
+ <body class="h-full bg-slate-950 text-white overflow-auto">
+  <div id="app" class="h-full w-full flex flex-col"><!-- Header with Ticker -->
+   <header class="glass border-b border-slate-800 sticky top-0 z-50">
+    <div class="overflow-hidden bg-slate-900/50 py-1">
+     <div id="ticker" class="ticker-scroll flex whitespace-nowrap"></div>
+    </div>
+    <div class="px-4 py-3 flex items-center justify-between flex-wrap gap-3">
+     <div class="flex items-center gap-3 flex-1 min-w-0">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-xl flex-shrink-0">
+       📈
+      </div>
+      <div class="min-w-0">
+       <h1 id="app-title" class="text-lg font-bold bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent truncate">VestSim Pro</h1>
+       <p id="welcome-msg" class="text-xs text-slate-400 truncate">Simulasi Investasi Virtual</p>
+      </div>
+     </div>
+     <div class="flex items-center gap-4 flex-wrap">
+      <div class="text-right">
+       <p class="text-xs text-slate-400">Total Portfolio</p>
+       <p id="total-balance" class="text-lg font-bold mono text-emerald-400">R$ 10,000,000</p>
+      </div>
+      <div class="flex items-center gap-2"><span id="player-level" class="px-2 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-xs font-bold">LVL 1</span> <button onclick="openProfileModal()" class="w-8 h-8 rounded-full bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center justify-center text-sm hover:shadow-lg transition-all">👤</button> <button onclick="saveProfile()" class="px-3 py-1 rounded-lg bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-xs font-bold transition-all">💾 SAVE</button>
+      </div>
+     </div>
+    </div>
+   </header><!-- Main Content -->
+   <main class="flex-1 flex flex-col lg:flex-row gap-4 p-4 overflow-auto"><!-- Left Panel - Markets -->
+    <div class="lg:w-2/3 flex flex-col gap-4"><!-- Stats Cards -->
+     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="glass rounded-xl p-3 card-hover">
+       <p class="text-xs text-slate-400 mb-1">💰 Cash Balance</p>
+       <p id="cash-balance" class="text-lg font-bold mono text-white">R$ 10,000,000</p>
+      </div>
+      <div class="glass rounded-xl p-3 card-hover">
+       <p class="text-xs text-slate-400 mb-1">📊 Invested</p>
+       <p id="invested-amount" class="text-lg font-bold mono text-blue-400">R$ 0</p>
+      </div>
+      <div class="glass rounded-xl p-3 card-hover">
+       <p class="text-xs text-slate-400 mb-1">📈 Profit/Loss</p>
+       <p id="total-pnl" class="text-lg font-bold mono text-emerald-400">+R$ 0</p>
+      </div>
+      <div class="glass rounded-xl p-3 card-hover">
+       <p class="text-xs text-slate-400 mb-1">⭐ XP Points</p>
+       <p id="xp-points" class="text-lg font-bold mono text-purple-400">0 XP</p>
+      </div>
+     </div><!-- Market Tabs -->
+     <div class="glass rounded-xl overflow-hidden">
+      <div class="flex border-b border-slate-800 overflow-x-auto"><button onclick="switchMarket('stocks')" id="tab-stocks" class="flex-1 px-3 py-3 text-sm font-medium tab-active text-white transition-all whitespace-nowrap">🏢 Saham</button> <button onclick="switchMarket('crypto')" id="tab-crypto" class="flex-1 px-3 py-3 text-sm font-medium text-slate-400 hover:text-white transition-all whitespace-nowrap">₿ Crypto</button> <button onclick="switchMarket('gold')" id="tab-gold" class="flex-1 px-3 py-3 text-sm font-medium text-slate-400 hover:text-white transition-all whitespace-nowrap">🏆 Gold</button> <button onclick="switchMarket('realestate')" id="tab-realestate" class="flex-1 px-3 py-3 text-sm font-medium text-slate-400 hover:text-white transition-all whitespace-nowrap">🏠 Property</button> <button onclick="switchMarket('startups')" id="tab-startups" class="flex-1 px-3 py-3 text-sm font-medium text-slate-400 hover:text-white transition-all whitespace-nowrap">🚀 Startups</button>
+      </div><!-- Market List -->
+      <div id="market-list" class="max-h-96 overflow-y-auto p-3 space-y-2"></div>
+     </div><!-- Portfolio -->
+     <div class="glass rounded-xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+       <h2 class="font-semibold flex items-center gap-2">💼 Portfolio Saya</h2><span id="portfolio-count" class="text-xs text-slate-400">0 aset</span>
+      </div>
+      <div id="portfolio-list" class="max-h-64 overflow-y-auto p-3 space-y-2">
+       <div class="text-center py-8 text-slate-500">
+        <p class="text-4xl mb-2">📭</p>
+        <p>Portfolio kosong</p>
+        <p class="text-sm">Mulai investasi sekarang!</p>
+       </div>
+      </div>
+     </div>
+    </div><!-- Right Panel - Trading & Leaderboard -->
+    <div class="lg:w-1/3 flex flex-col gap-4"><!-- Trading Panel -->
+     <div id="trading-panel" class="glass rounded-xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-800 bg-gradient-to-r from-blue-900/30 to-purple-900/30">
+       <h2 class="font-semibold">🔄 Trading Panel</h2>
+      </div>
+      <div class="p-4">
+       <div id="selected-asset" class="text-center py-6 text-slate-500">
+        <p class="text-3xl mb-2">👆</p>
+        <p>Pilih aset untuk trading</p>
+       </div>
+      </div>
+     </div><!-- Leaderboard with Scroll -->
+     <div class="glass rounded-xl overflow-hidden flex-1 flex flex-col">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+       <h2 class="font-semibold flex items-center gap-2">🏆 Top Traders</h2><span class="text-xs text-slate-400">50+ Players</span>
+      </div>
+      <div id="leaderboard" class="leaderboard-scroll p-3 space-y-2"></div>
+     </div>
+    </div>
+   </main><!-- Bottom Navigation -->
+   <nav class="glass border-t border-slate-800 px-4 py-2 flex justify-around lg:hidden"><button onclick="showSection('market')" class="flex flex-col items-center gap-1 text-blue-400"> <span class="text-xl">📊</span> <span class="text-xs">Market</span> </button> <button onclick="showSection('portfolio')" class="flex flex-col items-center gap-1 text-slate-400"> <span class="text-xl">💼</span> <span class="text-xs">Portfolio</span> </button> <button onclick="showSection('leader')" class="flex flex-col items-center gap-1 text-slate-400"> <span class="text-xl">🏆</span> <span class="text-xs">Leaders</span> </button> <button onclick="showSection('profile')" class="flex flex-col items-center gap-1 text-slate-400"> <span class="text-xl">👤</span> <span class="text-xs">Profile</span> </button>
+   </nav>
+  </div><!-- Trade Modal -->
+  <div id="trade-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+   <div class="glass rounded-2xl w-full max-w-md slide-in">
+    <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+     <h3 id="modal-title" class="font-bold text-lg">Trade Asset</h3><button onclick="closeTradeModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center">✕</button>
+    </div>
+    <div class="p-5 space-y-4">
+     <div class="flex items-center gap-4 p-3 rounded-xl bg-slate-900/50">
+      <div id="modal-icon" class="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-2xl">
+       📈
+      </div>
+      <div class="flex-1">
+       <p id="modal-asset-name" class="font-semibold">Asset Name</p>
+       <p id="modal-asset-price" class="text-2xl font-bold mono text-emerald-400">R$ 0</p>
+      </div>
+      <div id="modal-change" class="text-right">
+       <p class="text-sm text-emerald-400">+0%</p>
+      </div>
+     </div>
+     <div class="grid grid-cols-2 gap-3"><button onclick="setTradeType('buy')" id="btn-buy-type" class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold transition-all">📈 BUY</button> <button onclick="setTradeType('sell')" id="btn-sell-type" class="py-3 rounded-xl bg-slate-700 hover:bg-slate-600 font-semibold transition-all">📉 SELL</button>
+     </div>
+     <div><label class="text-sm text-slate-400 mb-2 block">Jumlah</label>
+      <div class="flex gap-2"><input type="number" id="trade-amount" min="1" value="1" class="flex-1 px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 focus:border-blue-500 outline-none mono" placeholder="1"> <button onclick="setMaxAmount()" class="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-medium">MAX</button>
+      </div>
+     </div>
+     <div class="p-3 rounded-xl bg-slate-900/50 space-y-2">
+      <div class="flex justify-between text-sm"><span class="text-slate-400">Harga per unit</span> <span id="modal-unit-price" class="mono">R$ 0</span>
+      </div>
+      <div class="flex justify-between text-sm"><span class="text-slate-400">Total</span> <span id="modal-total" class="mono font-bold text-lg">R$ 0</span>
+      </div>
+     </div><button onclick="executeTrade()" id="btn-execute" class="w-full py-4 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 font-bold text-lg transition-all glow-green"> ✓ Konfirmasi BUY </button>
+    </div>
+   </div>
+  </div><!-- Profile Modal -->
+  <div id="profile-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+   <div class="glass rounded-2xl w-full max-w-md slide-in">
+    <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+     <h3 class="font-bold text-lg">👤 My Profile</h3><button onclick="closeProfileModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center">✕</button>
+    </div>
+    <div class="p-5 space-y-4">
+     <div class="text-center">
+      <div class="w-16 h-16 mx-auto rounded-full bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center justify-center text-3xl mb-3">
+       👤
+      </div>
+      <p id="profile-name" class="text-lg font-bold">Trading Name</p>
+      <p id="profile-rank" class="text-sm text-slate-400">Rank: #999</p>
+     </div>
+     <div class="grid grid-cols-3 gap-2">
+      <div class="p-3 rounded-xl bg-slate-900/50 text-center">
+       <p class="text-xs text-slate-400">Level</p>
+       <p id="profile-level" class="text-2xl font-bold mt-1">1</p>
+      </div>
+      <div class="p-3 rounded-xl bg-slate-900/50 text-center">
+       <p class="text-xs text-slate-400">XP</p>
+       <p id="profile-xp" class="text-2xl font-bold mt-1">0</p>
+      </div>
+      <div class="p-3 rounded-xl bg-slate-900/50 text-center">
+       <p class="text-xs text-slate-400">Trades</p>
+       <p id="profile-trades" class="text-2xl font-bold mt-1">0</p>
+      </div>
+     </div>
+     <div class="p-3 rounded-xl bg-emerald-900/30 border border-emerald-800 space-y-2">
+      <p class="text-sm text-slate-400">Total Portfolio Value</p>
+      <p id="profile-total" class="text-2xl font-bold text-emerald-400">R$ 10,000,000</p>
+     </div>
+     <div class="p-3 rounded-xl bg-blue-900/30 border border-blue-800 space-y-2">
+      <p class="text-sm text-slate-400">Profit/Loss</p>
+      <p id="profile-pnl" class="text-2xl font-bold text-blue-400">+R$ 0</p>
+     </div>
+     <div class="grid grid-cols-2 gap-2"><button onclick="loadProfile()" class="py-3 rounded-xl bg-blue-600 hover:bg-blue-500 font-semibold transition-all">📂 Load</button> <button onclick="exportProfile()" class="py-3 rounded-xl bg-purple-600 hover:bg-purple-500 font-semibold transition-all">📤 Export</button>
+     </div>
+    </div>
+   </div>
+  </div><!-- Toast Container -->
+  <div id="toast-container" class="fixed top-20 right-4 z-50 space-y-2"></div>
+  <script>
+    // ==================== TRADING ENGINE ====================
+    const TradingEngine = {
+      markets: {
+        stocks: [
+          { symbol: 'AAPL', name: 'Apple Inc.', price: 178500000, change: 2.34, volatility: 0.02, icon: '🍎', sector: 'Tech' },
+          { symbol: 'TSLA', name: 'Tesla Inc.', price: 245000000, change: -1.23, volatility: 0.04, icon: '🚗', sector: 'Auto' },
+          { symbol: 'GOOGL', name: 'Alphabet Inc.', price: 141200000, change: 0.87, volatility: 0.015, icon: '🔍', sector: 'Tech' },
+          { symbol: 'MSFT', name: 'Microsoft Corp.', price: 378000000, change: 1.56, volatility: 0.018, icon: '💻', sector: 'Tech' },
+          { symbol: 'AMZN', name: 'Amazon.com Inc.', price: 178900000, change: -0.45, volatility: 0.025, icon: '📦', sector: 'E-commerce' },
+          { symbol: 'NVDA', name: 'NVIDIA Corp.', price: 875000000, change: 4.21, volatility: 0.035, icon: '��', sector: 'Tech' },
+          { symbol: 'META', name: 'Meta Platforms', price: 505000000, change: 1.89, volatility: 0.03, icon: '👤', sector: 'Tech' },
+          { symbol: 'NFLX', name: 'Netflix Inc.', price: 425000000, change: 2.15, volatility: 0.032, icon: '🎬', sector: 'Media' },
+          { symbol: 'ASML', name: 'ASML Holding', price: 825000000, change: 3.42, volatility: 0.028, icon: '🔬', sector: 'Semiconductors' },
+          { symbol: 'ADBE', name: 'Adobe Inc.', price: 565000000, change: 1.98, volatility: 0.025, icon: '🎨', sector: 'Software' },
+          { symbol: 'CRM', name: 'Salesforce', price: 285000000, change: -0.56, volatility: 0.022, icon: '☁️', sector: 'Cloud' },
+          { symbol: 'PYPL', name: 'PayPal', price: 725000000, change: 2.34, volatility: 0.03, icon: '💳', sector: 'FinTech' },
+          { symbol: 'IBM', name: 'IBM Corp.', price: 185000000, change: 0.45, volatility: 0.018, icon: '🖥️', sector: 'Tech' },
+          { symbol: 'INTEL', name: 'Intel Corp.', price: 425000000, change: -1.23, volatility: 0.035, icon: '⚙️', sector: 'Semiconductors' },
+          { symbol: 'AMD', name: 'AMD Inc.', price: 165000000, change: 2.89, volatility: 0.032, icon: '⚡', sector: 'Semiconductors' },
+          { symbol: 'BBCA', name: 'Bank Central Asia', price: 9850000, change: 0.51, volatility: 0.012, icon: '🏦', sector: 'Banking' },
+          { symbol: 'TLKM', name: 'Telkom Indonesia', price: 3950000, change: -0.76, volatility: 0.015, icon: '📱', sector: 'Telecom' },
+          { symbol: 'ASII', name: 'Astra International', price: 5425000, change: 1.23, volatility: 0.02, icon: '🏭', sector: 'Conglomerate' },
+          { symbol: 'UNVR', name: 'Unilever Indonesia', price: 4180000, change: -0.32, volatility: 0.01, icon: '🧴', sector: 'Consumer' },
+          { symbol: 'BMRI', name: 'Bank Mandiri', price: 6275000, change: 0.89, volatility: 0.014, icon: '💳', sector: 'Banking' }
+        ],
+        crypto: [
+          { symbol: 'BTC', name: 'Bitcoin', price: 985000000000, change: 3.45, volatility: 0.05, icon: '₿', type: 'Layer 1' },
+          { symbol: 'ETH', name: 'Ethereum', price: 52500000000, change: 2.12, volatility: 0.045, icon: '⟠', type: 'Layer 1' },
+          { symbol: 'BNB', name: 'Binance Coin', price: 5850000000, change: -1.34, volatility: 0.04, icon: '🔶', type: 'Exchange' },
+          { symbol: 'SOL', name: 'Solana', price: 1750000000, change: 5.67, volatility: 0.06, icon: '◎', type: 'Layer 1' },
+          { symbol: 'XRP', name: 'Ripple', price: 8500000, change: 1.23, volatility: 0.035, icon: '✕', type: 'Payment' },
+          { symbol: 'ADA', name: 'Cardano', price: 7250000, change: -2.45, volatility: 0.04, icon: '₳', type: 'Layer 1' },
+          { symbol: 'DOGE', name: 'Dogecoin', price: 1250000, change: 8.90, volatility: 0.08, icon: '🐕', type: 'Meme' },
+          { symbol: 'DOT', name: 'Polkadot', price: 95000000, change: 1.56, volatility: 0.045, icon: '●', type: 'Layer 0' },
+          { symbol: 'MATIC', name: 'Polygon', price: 12500000, change: 3.21, volatility: 0.05, icon: '⬡', type: 'Layer 2' },
+          { symbol: 'LINK', name: 'Chainlink', price: 185000000, change: -0.89, volatility: 0.04, icon: '⛓️', type: 'Oracle' },
+          { symbol: 'AVAX', name: 'Avalanche', price: 425000000, change: 2.34, volatility: 0.055, icon: '🔺', type: 'Layer 1' },
+          { symbol: 'ATOM', name: 'Cosmos', price: 125000000, change: 1.78, volatility: 0.045, icon: '⚛️', type: 'Layer 0' },
+          { symbol: 'UNI', name: 'Uniswap', price: 95000000, change: -1.23, volatility: 0.05, icon: '🦄', type: 'DeFi' },
+          { symbol: 'SHIB', name: 'Shiba Inu', price: 150, change: 12.34, volatility: 0.1, icon: '🐕‍🦺', type: 'Meme' },
+          { symbol: 'ARB', name: 'Arbitrum', price: 12500000, change: 4.56, volatility: 0.055, icon: '🔵', type: 'Layer 2' },
+          { symbol: 'OP', name: 'Optimism', price: 18500000, change: 3.12, volatility: 0.052, icon: '🔴', type: 'Layer 2' },
+          { symbol: 'FTM', name: 'Fantom', price: 8250000, change: 5.67, volatility: 0.065, icon: '👻', type: 'Layer 1' },
+          { symbol: 'NEAR', name: 'NEAR Protocol', price: 45000000, change: -2.34, volatility: 0.055, icon: '🌍', type: 'Layer 1' },
+          { symbol: 'ALGO', name: 'Algorand', price: 5500000, change: 1.89, volatility: 0.042, icon: '⚡', type: 'Layer 1' },
+          { symbol: 'FLOW', name: 'Flow', price: 9850000, change: 3.45, volatility: 0.058, icon: '💧', type: 'NFT' },
+          { symbol: 'APTOS', name: 'Aptos', price: 12345000, change: -1.23, volatility: 0.062, icon: '🚀', type: 'Layer 1' },
+          { symbol: 'SUI', name: 'Sui', price: 7850000, change: 4.56, volatility: 0.065, icon: '🌊', type: 'Layer 1' },
+          { symbol: 'INJ', name: 'Injective', price: 95000000, change: 2.12, volatility: 0.052, icon: '💉', type: 'Exchange' },
+          { symbol: 'XLM', name: 'Stellar Lumens', price: 3250000, change: 0.89, volatility: 0.038, icon: '⭐', type: 'Payment' },
+          { symbol: 'LTC', name: 'Litecoin', price: 125000000, change: 2.45, volatility: 0.048, icon: '◐', type: 'Layer 1' },
+          { symbol: 'BCH', name: 'Bitcoin Cash', price: 42500000, change: -0.67, volatility: 0.045, icon: '💸', type: 'Payment' },
+          { symbol: 'ETC', name: 'Ethereum Classic', price: 18500000, change: 1.34, volatility: 0.052, icon: '◆', type: 'Layer 1' },
+          { symbol: 'GALA', name: 'Gala', price: 250000, change: 7.89, volatility: 0.072, icon: '🎮', type: 'Gaming' },
+          { symbol: 'SAND', name: 'The Sandbox', price: 4250000, change: -3.21, volatility: 0.068, icon: '📦', type: 'Metaverse' },
+          { symbol: 'MANA', name: 'Decentraland', price: 5850000, change: 2.34, volatility: 0.065, icon: '🎭', type: 'Metaverse' },
+          { symbol: 'AXS', name: 'Axie Infinity', price: 125000000, change: 4.56, volatility: 0.075, icon: '🐉', type: 'Gaming' },
+          { symbol: 'RENDER', name: 'Render Token', price: 85000000, change: 6.78, volatility: 0.062, icon: '🎨', type: 'AI' },
+          { symbol: 'FET', name: 'Fetch.AI', price: 15000000, change: 3.45, volatility: 0.058, icon: '🤖', type: 'AI' },
+          { symbol: 'WLD', name: 'World Coin', price: 45000000, change: -2.12, volatility: 0.065, icon: '🌐', type: 'Identity' },
+          { symbol: 'BONK', name: 'Bonk', price: 500, change: 15.67, volatility: 0.095, icon: '💥', type: 'Meme' },
+          { symbol: 'PEPE', name: 'Pepe', price: 750, change: 25.34, volatility: 0.12, icon: '🐸', type: 'Meme' }
+        ],
+        gold: [
+          { symbol: 'GOLD-USD', name: 'Gold (per oz)', price: 200000000, change: 0.45, volatility: 0.008, icon: '🏆', type: 'Precious Metal' },
+          { symbol: 'SILVER-USD', name: 'Silver (per oz)', price: 30000000, change: -0.23, volatility: 0.012, icon: '🥈', type: 'Precious Metal' },
+          { symbol: 'PLATINUM-USD', name: 'Platinum (per oz)', price: 105000000, change: 0.67, volatility: 0.015, icon: '💎', type: 'Precious Metal' },
+          { symbol: 'PALLADIUM-USD', name: 'Palladium (per oz)', price: 95000000, change: -1.23, volatility: 0.018, icon: '🔱', type: 'Precious Metal' },
+          { symbol: 'RHODIUM-USD', name: 'Rhodium (per oz)', price: 185000000, change: 2.34, volatility: 0.022, icon: '⚜️', type: 'Precious Metal' }
+        ],
+        realestate: [
+          { symbol: 'JKT-SCB', name: 'SCBD Tower Suite', price: 25000000000000, change: 0.12, volatility: 0.005, icon: '🏢', location: 'Jakarta' },
+          { symbol: 'JKT-PIK', name: 'PIK2 Waterfront Villa', price: 15000000000000, change: 0.34, volatility: 0.008, icon: '🏡', location: 'Jakarta' },
+          { symbol: 'BLI-SMY', name: 'Seminyak Beach Villa', price: 12500000000000, change: 0.56, volatility: 0.01, icon: '🏖️', location: 'Bali' },
+          { symbol: 'SBY-CBD', name: 'Surabaya CBD Office', price: 8500000000000, change: -0.23, volatility: 0.006, icon: '🏬', location: 'Surabaya' },
+          { symbol: 'BDG-DGO', name: 'Dago Highland Residence', price: 5500000000000, change: 0.89, volatility: 0.007, icon: '🏔️', location: 'Bandung' },
+          { symbol: 'SGP-MBS', name: 'Marina Bay Penthouse', price: 85000000000000, change: 0.15, volatility: 0.003, icon: '🌃', location: 'Singapore' },
+          { symbol: 'BKKHIT', name: 'Bangkok Luxury Condo', price: 18000000000000, change: 0.28, volatility: 0.008, icon: '🌆', location: 'Bangkok' },
+          { symbol: 'HKIPEAK', name: 'Hong Kong Peak View', price: 125000000000000, change: 0.56, volatility: 0.006, icon: '🏙️', location: 'Hong Kong' },
+          { symbol: 'SYDCC', name: 'Sydney City Center', price: 45000000000000, change: 0.34, volatility: 0.007, icon: '🦘', location: 'Sydney' },
+          { symbol: 'LABEACH', name: 'LA Beach House', price: 68000000000000, change: 0.45, volatility: 0.008, icon: '🌊', location: 'Los Angeles' },
+          { symbol: 'MIAMIBAY', name: 'Miami Waterfront', price: 52000000000000, change: 0.56, volatility: 0.009, icon: '🌴', location: 'Miami' },
+          { symbol: 'NYCPENT', name: 'NYC Penthouse', price: 95000000000000, change: 0.23, volatility: 0.007, icon: '🗽', location: 'New York' }
+        ],
+        startups: [
+          { symbol: 'GOJK', name: 'GoTech Mobility', price: 450000000, change: 15.67, volatility: 0.15, icon: '🛵', stage: 'Series D', risk: 'High' },
+          { symbol: 'TOKP', name: 'TokoPintar AI', price: 125000000, change: -8.90, volatility: 0.2, icon: '🤖', stage: 'Series B', risk: 'Very High' },
+          { symbol: 'EDUX', name: 'EduTech Plus', price: 85000000, change: 5.43, volatility: 0.12, icon: '📚', stage: 'Series C', risk: 'High' },
+          { symbol: 'HLTH', name: 'HealthFirst AI', price: 320000000, change: 22.34, volatility: 0.18, icon: '��', stage: 'Series C', risk: 'High' },
+          { symbol: 'GRNY', name: 'GreenEnergy ID', price: 95000000, change: -12.45, volatility: 0.25, icon: '🌱', stage: 'Series A', risk: 'Extreme' },
+          { symbol: 'FINT', name: 'FinTech Solutions', price: 275000000, change: 8.76, volatility: 0.14, icon: '💳', stage: 'Series D', risk: 'Medium' },
+          { symbol: 'AGRO', name: 'AgroTech Futures', price: 165000000, change: 12.45, volatility: 0.16, icon: '🌾', stage: 'Series B', risk: 'High' },
+          { symbol: 'SPACEX', name: 'SpaceX Clone', price: 850000000, change: 18.90, volatility: 0.22, icon: '🚀', stage: 'Series F', risk: 'Very High' },
+          { symbol: 'BIOTECH', name: 'BioMed Innovations', price: 425000000, change: -5.67, volatility: 0.19, icon: '🧬', stage: 'Series D', risk: 'High' },
+          { symbol: 'DRONE', name: 'DroneLogistics', price: 285000000, change: 14.23, volatility: 0.17, icon: '🚁', stage: 'Series C', risk: 'High' },
+          { symbol: 'AIFASH', name: 'AI Fashion Tech', price: 95000000, change: 11.56, volatility: 0.18, icon: '👗', stage: 'Series A', risk: 'Very High' },
+          { symbol: 'CYBSEC', name: 'CyberSec Plus', price: 375000000, change: 9.87, volatility: 0.14, icon: '🔐', stage: 'Series D', risk: 'Medium' },
+          { symbol: 'QUANTUM', name: 'Quantum Computing', price: 625000000, change: 28.45, volatility: 0.26, icon: '⚛️', stage: 'Series C', risk: 'Extreme' }
+        ]
+      },
+
+      priceHistory: {},
+      
+      initPriceHistory() {
+        Object.keys(this.markets).forEach(market => {
+          this.markets[market].forEach(asset => {
+            this.priceHistory[asset.symbol] = this.generatePriceHistory(asset.price, asset.volatility);
+          });
+        });
+      },
+
+      generatePriceHistory(currentPrice, volatility) {
+        const history = [];
+        let price = currentPrice * (1 - volatility * 10);
+        for (let i = 0; i < 50; i++) {
+          const change = (Math.random() - 0.48) * volatility * price;
+          price = Math.max(price * 0.5, price + change);
+          history.push(price);
+        }
+        history.push(currentPrice);
+        return history;
+      },
+
+      updatePrices() {
+        Object.keys(this.markets).forEach(market => {
+          this.markets[market].forEach(asset => {
+            const sentiment = Math.random();
+            let volatilityMultiplier = 1 + (Math.random() - 0.5) * 0.5;
+            
+            // Ada 15% chance untuk flash crash/rally (naik/turun drastis)
+            if (Math.random() < 0.15) {
+              volatilityMultiplier = 3 + Math.random() * 6; // 3x-9x volatility boost!
+            }
+            
+            let changePercent = (Math.random() - 0.48) * asset.volatility * volatilityMultiplier;
+            
+            // Momentum: jika sedang naik, lebih likely naik lagi (trend following)
+            if (asset.change > 0 && sentiment > 0.3) changePercent += 0.003;
+            if (asset.change < 0 && sentiment < 0.7) changePercent -= 0.003;
+            
+            const oldPrice = asset.price;
+            asset.price = Math.max(asset.price * 0.01, asset.price * (1 + changePercent));
+            asset.change = ((asset.price - oldPrice) / oldPrice) * 100;
+            
+            if (this.priceHistory[asset.symbol]) {
+              this.priceHistory[asset.symbol].push(asset.price);
+              if (this.priceHistory[asset.symbol].length > 51) {
+                this.priceHistory[asset.symbol].shift();
+              }
+            }
+          });
+        });
+      },
+
+      getAsset(symbol) {
+        for (const market of Object.keys(this.markets)) {
+          const asset = this.markets[market].find(a => a.symbol === symbol);
+          if (asset) return { ...asset, market };
+        }
+        return null;
+      }
+    };
+
+    // ==================== GAME STATE ====================
+    const GameState = {
+      cash: 10000000000,
+      portfolio: [],
+      transactions: [],
+      xp: 0,
+      level: 1,
+      userName: 'Trader',
+      rank: 999,
+      
+      getTotalValue() {
+        let invested = 0;
+        this.portfolio.forEach(holding => {
+          const asset = TradingEngine.getAsset(holding.asset_symbol);
+          if (asset) {
+            invested += asset.price * holding.quantity;
+          }
+        });
+        return this.cash + invested;
+      },
+
+      getTotalPnL() {
+        let pnl = 0;
+        this.portfolio.forEach(holding => {
+          const asset = TradingEngine.getAsset(holding.asset_symbol);
+          if (asset) {
+            const currentValue = asset.price * holding.quantity;
+            const costBasis = holding.buy_price * holding.quantity;
+            pnl += currentValue - costBasis;
+          }
+        });
+        return pnl;
+      },
+
+      getInvestedAmount() {
+        let invested = 0;
+        this.portfolio.forEach(holding => {
+          const asset = TradingEngine.getAsset(holding.asset_symbol);
+          if (asset) {
+            invested += asset.price * holding.quantity;
+          }
+        });
+        return invested;
+      },
+
+      addXP(amount) {
+        this.xp += amount;
+        const newLevel = Math.floor(this.xp / 1000) + 1;
+        if (newLevel > this.level) {
+          this.level = newLevel;
+          showToast(`🎉 Level Up! Sekarang Level ${this.level}`, 'success');
+        }
+      },
+
+      calculateRank() {
+        const totalValue = this.getTotalValue();
+        if (totalValue > 1000000000000) this.rank = Math.floor(Math.random() * 5) + 1;
+        else if (totalValue > 500000000000) this.rank = Math.floor(Math.random() * 15) + 5;
+        else if (totalValue > 100000000000) this.rank = Math.floor(Math.random() * 50) + 20;
+        else this.rank = Math.floor(Math.random() * 500) + 100;
+      }
+    };
+
+    let currentMarket = 'stocks';
+    let selectedAsset = null;
+    let tradeType = 'buy';
+
+    const defaultConfig = {
+      app_title: 'VestSim Pro',
+      welcome_message: 'Simulasi Investasi Virtual',
+      user_name: 'Trader'
+    };
+
+    let config = { ...defaultConfig };
+
+    // ==================== SDK INITIALIZATION ====================
+    async function initializeApp() {
+      TradingEngine.initPriceHistory();
+      
+      if (window.elementSdk) {
+        window.elementSdk.init({
+          defaultConfig,
+          onConfigChange: async (newConfig) => {
+            config = { ...defaultConfig, ...newConfig };
+            applyConfig();
+          },
+          mapToCapabilities: (cfg) => ({
+            recolorables: [],
+            borderables: [],
+            fontEditable: undefined,
+            fontSizeable: undefined
+          }),
+          mapToEditPanelValues: (cfg) => new Map([
+            ['user_name', cfg.user_name || defaultConfig.user_name],
+            ['app_title', cfg.app_title || defaultConfig.app_title],
+            ['welcome_message', cfg.welcome_message || defaultConfig.welcome_message]
+          ])
+        });
+      }
+
+      if (window.dataSdk) {
+        const result = await window.dataSdk.init({
+          onDataChanged: (data) => {
+            if (data && Array.isArray(data)) {
+              GameState.portfolio = data;
+              renderPortfolio();
+              updateStats();
+            }
+          }
+        });
+        if (!result.isOk) {
+          console.error('Data SDK init failed');
+        }
+      }
+
+      renderMarket();
+      renderTicker();
+      renderLeaderboard();
+      updateStats();
+
+      setInterval(() => {
+        TradingEngine.updatePrices();
+        renderMarket();
+        renderTicker();
+        updateStats();
+        if (selectedAsset) updateTradingPanel();
+      }, 3000);
+    }
+
+    function applyConfig() {
+      document.getElementById('app-title').textContent = config.app_title || defaultConfig.app_title;
+      document.getElementById('welcome-msg').textContent = config.welcome_message || defaultConfig.welcome_message;
+      GameState.userName = config.user_name || defaultConfig.user_name;
+    }
+
+    // ==================== RENDERING FUNCTIONS ====================
+    
+    function formatCurrency(value) {
+      if (value >= 1000000000000) return `R$ ${(value / 100000000000).toFixed(2)}T`;
+      if (value >= 1000000000) return `R$ ${(value / 100000000).toFixed(2)}B`;
+      if (value >= 1000000) return `R$ ${(value / 100000).toFixed(2)}M`;
+      if (value >= 1000) return `R$ ${(value / 100).toFixed(2)}K`;
+      return `R$ ${(value / 100).toFixed(2)}`;
+    }
+
+    function renderMarket() {
+      const container = document.getElementById('market-list');
+      const assets = TradingEngine.markets[currentMarket];
+      
+      container.innerHTML = assets.map(asset => `
+        <div onclick="selectAsset('${asset.symbol}')" class="flex items-center gap-3 p-3 rounded-xl bg-slate-900/50 hover:bg-slate-800/50 cursor-pointer transition-all card-hover ${selectedAsset?.symbol === asset.symbol ? 'ring-2 ring-blue-500' : ''}">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-700 to-slate-800 flex items-center justify-center text-xl flex-shrink-0">${asset.icon}</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-semibold">${asset.symbol}</span>
+              <span class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 whitespace-nowrap">${asset.sector || asset.type || asset.stage || asset.location}</span>
+            </div>
+            <p class="text-sm text-slate-400 truncate">${asset.name}</p>
+          </div>
+          <div class="text-right flex-shrink-0">
+            <p class="font-bold mono">${formatCurrency(asset.price)}</p>
+            <p class="text-sm mono ${asset.change >= 0 ? 'text-emerald-400' : 'text-red-400'}">${asset.change >= 0 ? '+' : ''}${asset.change.toFixed(2)}%</p>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderTicker() {
+      const container = document.getElementById('ticker');
+      const allAssets = [...TradingEngine.markets.stocks.slice(0, 5), ...TradingEngine.markets.crypto.slice(0, 5)];
+      
+      const tickerHTML = allAssets.map(asset => `
+        <span class="inline-flex items-center gap-2 px-4 py-1 whitespace-nowrap">
+          <span class="text-slate-400">${asset.symbol}</span>
+          <span class="mono">${formatCurrency(asset.price)}</span>
+          <span class="mono ${asset.change >= 0 ? 'text-emerald-400' : 'text-red-400'}">${asset.change >= 0 ? '▲' : '▼'} ${Math.abs(asset.change).toFixed(2)}%</span>
+        </span>
+      `).join('');
+      
+      container.innerHTML = tickerHTML + tickerHTML;
+    }
+
+    function generateSparklineChart(priceHistory, width = 80, height = 30) {
+      if (!priceHistory || priceHistory.length < 2) return '';
+      
+      const minPrice = Math.min(...priceHistory);
+      const maxPrice = Math.max(...priceHistory);
+      const range = maxPrice - minPrice || 1;
+      
+      const points = priceHistory.map((price, i) => {
+        const x = (i / (priceHistory.length - 1)) * width;
+        const y = height - ((price - minPrice) / range) * height;
+        return `${x},${y}`;
+      }).join(' ');
+      
+      const isUp = priceHistory[priceHistory.length - 1] >= priceHistory[0];
+      const color = isUp ? '#22c55e' : '#ef4444';
+      const pathLength = priceHistory.length * 1.5;
+      
+      return `
+        <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" style="overflow: visible;" class="flex-shrink-0 sparkline-chart">
+          <defs>
+            <style>
+              @keyframes sparkDraw {
+                from { stroke-dashoffset: ${pathLength}; }
+                to { stroke-dashoffset: 0; }
+              }
+              @keyframes sparkGlow {
+                0%, 100% { opacity: 0.3; }
+                50% { opacity: 0.8; }
+              }
+              .spark-line {
+                animation: sparkDraw 1s ease-out forwards, sparkGlow 2s ease-in-out infinite;
+                stroke-dasharray: ${pathLength};
+              }
+            </style>
+          </defs>
+          <polyline class="spark-line" points="${points}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+          <polyline points="${points}" fill="${color}" fill-opacity="0.08" stroke="none" />
+          <circle cx="${width}" cy="${height - ((priceHistory[priceHistory.length - 1] - minPrice) / range) * height}" r="2" fill="${color}" opacity="0.7" class="sparkline-dot" style="animation: sparkGlow 2s ease-in-out infinite;" />
+        </svg>
+      `;
+    }
+
+    function renderPortfolio() {
+      const container = document.getElementById('portfolio-list');
+      const countEl = document.getElementById('portfolio-count');
+      
+      // Filter out holdings with 0 quantity
+      const validHoldings = (GameState.portfolio || []).filter(h => h.quantity > 0);
+      
+      if (!validHoldings || validHoldings.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-8 text-slate-500">
+            <p class="text-4xl mb-2">📭</p>
+            <p>Portfolio kosong</p>
+            <p class="text-sm">Mulai investasi sekarang!</p>
+          </div>
+        `;
+        countEl.textContent = '0 aset';
+        return;
+      }
+
+      countEl.textContent = `${validHoldings.length} aset`;
+      
+      container.innerHTML = validHoldings.map(holding => {
+        const asset = TradingEngine.getAsset(holding.asset_symbol);
+        if (!asset) return '';
+        
+        const currentValue = asset.price * holding.quantity;
+        const costBasis = (holding.buy_price || 0) * holding.quantity;
+        const pnl = currentValue - costBasis;
+        const pnlPercent = costBasis > 0 ? ((currentValue / costBasis) - 1) * 100 : 0;
+        
+        const priceHistory = TradingEngine.priceHistory[asset.symbol] || [];
+        const sparkline = priceHistory.length > 1 ? generateSparklineChart(priceHistory) : '';
+        
+        return `
+          <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-900/50 hover:bg-slate-800/50 cursor-pointer transition-all card-hover" onclick="selectAsset('${asset.symbol}')">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-700 to-slate-800 flex items-center justify-center text-xl flex-shrink-0">${asset.icon}</div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2 justify-between mb-1">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="font-semibold">${asset.symbol}</span>
+                  <span class="text-xs text-slate-400">×${holding.quantity}</span>
+                </div>
+                ${sparkline}
+              </div>
+              <p class="text-sm text-slate-400 truncate">${asset.name}</p>
+            </div>
+            <div class="text-right flex-shrink-0">
+              <p class="font-bold mono text-sm">${formatCurrency(currentValue)}</p>
+              <p class="text-xs mono ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}">${pnl >= 0 ? '+' : ''}${formatCurrency(Math.abs(pnl))}</p>
+              <p class="text-xs mono ${pnlPercent >= 0 ? 'text-emerald-400' : 'text-red-400'}">${pnlPercent >= 0 ? '+' : ''}${pnlPercent.toFixed(1)}%</p>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderLeaderboard() {
+      GameState.calculateRank();
+      const leaders = [
+        { rank: 1, name: 'ElonMuskClone', value: 'R$ 2,450M', change: '+24,500%', avatar: '🚀' },
+        { rank: 2, name: 'WarrenBuffett2', value: 'R$ 1,875M', change: '+18,750%', avatar: '🦉' },
+        { rank: 3, name: 'CryptoKing', value: 'R$ 1,254M', change: '+12,540%', avatar: '👑' },
+        { rank: 4, name: 'DiamondHands', value: 'R$ 892M', change: '+8,920%', avatar: '💎' },
+        { rank: 5, name: 'WolfOfWallSt', value: 'R$ 678M', change: '+6,780%', avatar: '🐺' },
+        { rank: 6, name: 'MoonMissionJr', value: 'R$ 543M', change: '+5,430%', avatar: '🌙' },
+        { rank: 7, name: 'BullRunner2024', value: 'R$ 453M', change: '+4,530%', avatar: '🐂' },
+        { rank: 8, name: 'BearSlayer', value: 'R$ 392M', change: '+3,920%', avatar: '⚔️' },
+        { rank: 9, name: 'DefiBanker', value: 'R$ 356M', change: '+3,560%', avatar: '🏦' },
+        { rank: 10, name: 'NFTWhale', value: 'R$ 325M', change: '+3,250%', avatar: '🐳' },
+        { rank: 11, name: 'AlgoTrader', value: 'R$ 298M', change: '+2,980%', avatar: '🤖' },
+        { rank: 12, name: 'DayTrader101', value: 'R$ 267M', change: '+2,670%', avatar: '📊' },
+        { rank: 13, name: 'ValueInvestor', value: 'R$ 245M', change: '+2,450%', avatar: '🔍' },
+        { rank: 14, name: 'MomentumKing', value: 'R$ 228M', change: '+2,280%', avatar: '⚡' },
+        { rank: 15, name: 'SwingTrading', value: 'R$ 215M', change: '+2,150%', avatar: '🎪' },
+        { rank: 16, name: 'GrowthHunter', value: 'R$ 198M', change: '+1,980%', avatar: '���' },
+        { rank: 17, name: 'LongTermHODL', value: 'R$ 187M', change: '+1,870%', avatar: '🛡️' },
+        { rank: 18, name: 'RiskTaker', value: 'R$ 176M', change: '+1,760%', avatar: '🎲' },
+        { rank: 19, name: 'SecureStacker', value: 'R$ 165M', change: '+1,650%', avatar: '📦' },
+        { rank: 20, name: 'TechGenius', value: 'R$ 154M', change: '+1,540%', avatar: '💻' },
+        { rank: 21, name: 'SectorRotator', value: 'R$ 143M', change: '+1,430%', avatar: '🔄' },
+        { rank: 22, name: 'ProfitMaker', value: 'R$ 132M', change: '+1,320%', avatar: '💰' },
+        { rank: 23, name: 'SmartTrader', value: 'R$ 121M', change: '+1,210%', avatar: '🧠' },
+        { rank: 24, name: 'CashFlow', value: 'R$ 110M', change: '+1,100%', avatar: '💸' },
+        { rank: 25, name: 'IndexInvest', value: 'R$ 99M', change: '+990%', avatar: '📈' },
+        { rank: 26, name: 'CryptoNinja', value: 'R$ 88M', change: '+880%', avatar: '🥷' },
+        { rank: 27, name: 'OptionsKing', value: 'R$ 77M', change: '+770%', avatar: '🎯' },
+        { rank: 28, name: 'ForexFox', value: 'R$ 66M', change: '+660%', avatar: '🦊' },
+        { rank: 29, name: 'CommodityLord', value: 'R$ 55M', change: '+550%', avatar: '🌾' },
+        { rank: 30, name: 'RealEstateRich', value: 'R$ 44M', change: '+440%', avatar: '🏠' },
+        { rank: 31, name: 'DividendCollector', value: 'R$ 33M', change: '+330%', avatar: '🎁' },
+        { rank: 32, name: 'StartupVenture', value: 'R$ 22M', change: '+220%', avatar: '🚀' }
+      ];
+      
+      const container = document.getElementById('leaderboard');
+      container.innerHTML = leaders.map((leader) => {
+        const isYou = leader.name === GameState.userName;
+        const badgeClass = leader.rank === 1 ? 'rank-1' : leader.rank === 2 ? 'rank-2' : leader.rank === 3 ? 'rank-3' : '';
+        
+        return `
+          <div class="flex items-center gap-3 p-2 rounded-lg ${isYou ? 'bg-blue-900/30 ring-1 ring-blue-500 font-semibold' : 'bg-slate-900/30'}">
+            <div class="rank-badge ${badgeClass}">#${leader.rank}</div>
+            <span class="text-lg flex-shrink-0">${leader.avatar}</span>
+            <div class="flex-1 min-w-0">
+              <p class="font-medium ${isYou ? 'text-blue-400' : ''} truncate">${leader.name}${isYou ? ' (You)' : ''}</p>
+              <p class="text-xs text-slate-400">${leader.value}</p>
+            </div>
+            <span class="text-sm font-medium text-emerald-400 flex-shrink-0">${leader.change}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateStats() {
+      document.getElementById('cash-balance').textContent = formatCurrency(GameState.cash);
+      document.getElementById('invested-amount').textContent = formatCurrency(GameState.getInvestedAmount());
+      
+      const pnl = GameState.getTotalPnL();
+      const pnlEl = document.getElementById('total-pnl');
+      pnlEl.textContent = `${pnl >= 0 ? '+' : ''}${formatCurrency(pnl)}`;
+      pnlEl.className = `text-lg font-bold mono ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`;
+      
+      document.getElementById('total-balance').textContent = formatCurrency(GameState.getTotalValue());
+      document.getElementById('xp-points').textContent = `${GameState.xp} XP`;
+      document.getElementById('player-level').textContent = `LVL ${GameState.level}`;
+      
+      renderLeaderboard();
+    }
+
+    // ==================== MARKET SWITCHING ====================
+    function switchMarket(market) {
+      currentMarket = market;
+      
+      ['stocks', 'crypto', 'gold', 'realestate', 'startups'].forEach(m => {
+        const tab = document.getElementById(`tab-${m}`);
+        if (m === market) {
+          tab.classList.add('tab-active', 'text-white');
+          tab.classList.remove('text-slate-400');
+        } else {
+          tab.classList.remove('tab-active', 'text-white');
+          tab.classList.add('text-slate-400');
+        }
+      });
+      
+      selectedAsset = null;
+      document.getElementById('selected-asset').innerHTML = '<div class="text-center py-6 text-slate-500"><p class="text-3xl mb-2">👆</p><p>Pilih aset untuk trading</p></div>';
+      renderMarket();
+    }
+
+    // ==================== ASSET SELECTION ====================
+    function selectAsset(symbol) {
+      const asset = TradingEngine.getAsset(symbol);
+      if (!asset) return;
+      
+      selectedAsset = asset;
+      updateTradingPanel();
+      renderMarket();
+    }
+
+    function updateTradingPanel() {
+      if (!selectedAsset) return;
+      
+      const asset = TradingEngine.getAsset(selectedAsset.symbol);
+      const holding = GameState.portfolio.find(h => h.asset_symbol === asset.symbol);
+      
+      document.getElementById('selected-asset').innerHTML = `
+        <div class="space-y-4">
+          <div class="flex items-center gap-4">
+            <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-slate-700 to-slate-800 flex items-center justify-center text-3xl flex-shrink-0">${asset.icon}</div>
+            <div class="flex-1">
+              <h3 class="font-bold text-lg">${asset.symbol}</h3>
+              <p class="text-sm text-slate-400 truncate">${asset.name}</p>
+            </div>
+            <div class="text-right flex-shrink-0">
+              <p class="text-2xl font-bold mono">${formatCurrency(asset.price)}</p>
+              <p class="mono ${asset.change >= 0 ? 'text-emerald-400' : 'text-red-400'}">${asset.change >= 0 ? '+' : ''}${asset.change.toFixed(2)}%</p>
+            </div>
+          </div>
+          
+          ${holding ? `
+            <div class="p-3 rounded-xl bg-blue-900/30 border border-blue-800">
+              <p class="text-sm text-blue-400 mb-1">📦 Your Holdings</p>
+              <p class="font-bold">${holding.quantity} units @ ${formatCurrency(holding.buy_price)}</p>
+            </div>
+          ` : ''}
+          
+          <div class="grid grid-cols-2 gap-3">
+            <button onclick="openTradeModal('buy')" class="py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 font-semibold transition-all">
+              📈 BUY
+            </button>
+            <button onclick="openTradeModal('sell')" class="py-3 rounded-xl bg-gradient-to-r from-red-600 to-red-500 hover:from-red-500 hover:to-red-400 font-semibold transition-all ${!holding ? 'opacity-50 cursor-not-allowed' : ''}" ${!holding ? 'disabled' : ''}>
+              📉 SELL
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== TRADE MODAL ====================
+    function openTradeModal(type) {
+      if (!selectedAsset) return;
+      if (type === 'sell') {
+        const holding = GameState.portfolio.find(h => h.asset_symbol === selectedAsset.symbol);
+        if (!holding) return;
+      }
+      
+      tradeType = type;
+      const modal = document.getElementById('trade-modal');
+      const asset = TradingEngine.getAsset(selectedAsset.symbol);
+      
+      document.getElementById('modal-title').textContent = `${type === 'buy' ? '📈 Buy' : '📉 Sell'} ${asset.symbol}`;
+      document.getElementById('modal-icon').textContent = asset.icon;
+      document.getElementById('modal-asset-name').textContent = asset.name;
+      document.getElementById('modal-asset-price').textContent = formatCurrency(asset.price);
+      document.getElementById('modal-change').innerHTML = `<p class="text-sm ${asset.change >= 0 ? 'text-emerald-400' : 'text-red-400'}">${asset.change >= 0 ? '+' : ''}${asset.change.toFixed(2)}%</p>`;
+      
+      setTradeType(type);
+      document.getElementById('trade-amount').value = 1;
+      updateTradeTotal();
+      
+      modal.classList.remove('hidden');
+    }
+
+    function closeTradeModal() {
+      document.getElementById('trade-modal').classList.add('hidden');
+    }
+
+    function setTradeType(type) {
+      tradeType = type;
+      const btnBuy = document.getElementById('btn-buy-type');
+      const btnSell = document.getElementById('btn-sell-type');
+      const btnExecute = document.getElementById('btn-execute');
+      
+      if (type === 'buy') {
+        btnBuy.classList.add('bg-emerald-600');
+        btnBuy.classList.remove('bg-slate-700');
+        btnSell.classList.remove('bg-red-600');
+        btnSell.classList.add('bg-slate-700');
+        btnExecute.textContent = '✓ Konfirmasi BUY';
+        btnExecute.classList.remove('from-red-600', 'to-red-500');
+        btnExecute.classList.add('from-emerald-600', 'to-emerald-500');
+      } else {
+        btnSell.classList.add('bg-red-600');
+        btnSell.classList.remove('bg-slate-700');
+        btnBuy.classList.remove('bg-emerald-600');
+        btnBuy.classList.add('bg-slate-700');
+        btnExecute.textContent = '✓ Konfirmasi SELL';
+        btnExecute.classList.remove('from-emerald-600', 'to-emerald-500');
+        btnExecute.classList.add('from-red-600', 'to-red-500');
+      }
+      
+      updateTradeTotal();
+    }
+
+    function setMaxAmount() {
+      if (!selectedAsset) return;
+      const asset = TradingEngine.getAsset(selectedAsset.symbol);
+      
+      if (tradeType === 'buy') {
+        const maxUnits = Math.floor(GameState.cash / asset.price);
+        document.getElementById('trade-amount').value = Math.max(1, maxUnits);
+      } else {
+        const holding = GameState.portfolio.find(h => h.asset_symbol === asset.symbol);
+        if (holding) {
+          document.getElementById('trade-amount').value = holding.quantity;
+        }
+      }
+      updateTradeTotal();
+    }
+
+    function updateTradeTotal() {
+      const amount = parseInt(document.getElementById('trade-amount').value) || 0;
+      const asset = TradingEngine.getAsset(selectedAsset?.symbol);
+      if (!asset) return;
+      
+      const total = asset.price * amount;
+      document.getElementById('modal-unit-price').textContent = formatCurrency(asset.price);
+      document.getElementById('modal-total').textContent = formatCurrency(total);
+    }
+
+    document.addEventListener('input', (e) => {
+      if (e.target.id === 'trade-amount') updateTradeTotal();
+    });
+
+    // ==================== EXECUTE TRADE ====================
+    async function executeTrade() {
+      if (!selectedAsset) return;
+      
+      const amount = parseInt(document.getElementById('trade-amount').value) || 0;
+      if (amount <= 0) {
+        showToast('❌ Masukkan jumlah yang valid', 'error');
+        return;
+      }
+      
+      const asset = TradingEngine.getAsset(selectedAsset.symbol);
+      const total = asset.price * amount;
+      
+      const btnExecute = document.getElementById('btn-execute');
+      btnExecute.disabled = true;
+      btnExecute.textContent = '⏳ Processing...';
+      
+      try {
+        if (tradeType === 'buy') {
+          if (total > GameState.cash) {
+            showToast('❌ Saldo tidak cukup!', 'error');
+            return;
+          }
+          
+          if (GameState.portfolio.length >= 999 && !GameState.portfolio.find(h => h.asset_symbol === asset.symbol)) {
+            showToast('❌ Portfolio penuh (max 999 aset)', 'error');
+            return;
+          }
+          
+          GameState.cash -= total;
+          
+          const existingHolding = GameState.portfolio.find(h => h.asset_symbol === asset.symbol);
+          
+          if (existingHolding && window.dataSdk) {
+            const newQuantity = existingHolding.quantity + amount;
+            const newAvgPrice = ((existingHolding.buy_price * existingHolding.quantity) + (asset.price * amount)) / newQuantity;
+            
+            const result = await window.dataSdk.update({
+              ...existingHolding,
+              quantity: newQuantity,
+              buy_price: newAvgPrice,
+              current_price: asset.price
+            });
+            
+            if (!result.isOk) {
+              GameState.cash += total;
+              showToast('❌ Gagal menyimpan transaksi', 'error');
+              return;
+            }
+          } else if (window.dataSdk) {
+            const result = await window.dataSdk.create({
+              asset_symbol: asset.symbol,
+              asset_name: asset.name,
+              quantity: amount,
+              buy_price: asset.price,
+              current_price: asset.price,
+              timestamp: new Date().toISOString()
+            });
+            
+            if (!result.isOk) {
+              GameState.cash += total;
+              showToast('❌ Gagal menyimpan transaksi', 'error');
+              return;
+            }
+          }
+          
+          GameState.addXP(Math.floor(total / 1000000000) * 10);
+          showToast(`✅ Berhasil beli ${amount} ${asset.symbol}!`, 'success');
+          
+        } else {
+          const holding = GameState.portfolio.find(h => h.asset_symbol === asset.symbol);
+          if (!holding || holding.quantity < amount) {
+            showToast('❌ Jumlah tidak cukup untuk dijual', 'error');
+            return;
+          }
+          
+          const pnl = (asset.price - holding.buy_price) * amount;
+          GameState.cash += total;
+          
+          if (window.dataSdk) {
+            if (holding.quantity === amount) {
+              const result = await window.dataSdk.delete(holding);
+              if (!result.isOk) {
+                GameState.cash -= total;
+                showToast('❌ Gagal menyimpan transaksi', 'error');
+                return;
+              }
+            } else {
+              const result = await window.dataSdk.update({
+                ...holding,
+                quantity: holding.quantity - amount,
+                current_price: asset.price
+              });
+              
+              if (!result.isOk) {
+                GameState.cash -= total;
+                showToast('❌ Gagal menyimpan transaksi', 'error');
+                return;
+              }
+            }
+          }
+          
+          GameState.addXP(Math.floor(Math.abs(pnl) / 1000000000) * 5 + 10);
+          showToast(`✅ Berhasil jual ${amount} ${asset.symbol}! P&L: ${pnl >= 0 ? '+' : ''}${formatCurrency(pnl)}`, pnl >= 0 ? 'success' : 'warning');
+        }
+        
+        closeTradeModal();
+        updateStats();
+        updateTradingPanel();
+        
+      } finally {
+        btnExecute.disabled = false;
+        btnExecute.textContent = tradeType === 'buy' ? '✓ Konfirmasi BUY' : '✓ Konfirmasi SELL';
+      }
+    }
+
+    // ==================== PROFILE MANAGEMENT ====================
+    function openProfileModal() {
+      const modal = document.getElementById('profile-modal');
+      updateProfileDisplay();
+      modal.classList.remove('hidden');
+    }
+
+    function closeProfileModal() {
+      document.getElementById('profile-modal').classList.add('hidden');
+    }
+
+    function updateProfileDisplay() {
+      GameState.calculateRank();
+      document.getElementById('profile-name').textContent = GameState.userName || 'Trader';
+      document.getElementById('profile-rank').textContent = `Rank: #${GameState.rank}`;
+      document.getElementById('profile-level').textContent = GameState.level;
+      document.getElementById('profile-xp').textContent = GameState.xp;
+      document.getElementById('profile-trades').textContent = GameState.portfolio.length;
+      document.getElementById('profile-total').textContent = formatCurrency(GameState.getTotalValue());
+      
+      const pnl = GameState.getTotalPnL();
+      const pnlEl = document.getElementById('profile-pnl');
+      pnlEl.textContent = `${pnl >= 0 ? '+' : ''}${formatCurrency(pnl)}`;
+      pnlEl.className = `text-2xl font-bold ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`;
+    }
+
+    async function saveProfile() {
+      if (!window.dataSdk) {
+        showToast('⚠️ Data SDK tidak tersedia', 'warning');
+        return;
+      }
+
+      const profileData = {
+        asset_symbol: 'PROFILE',
+        asset_name: GameState.userName,
+        quantity: GameState.level,
+        buy_price: GameState.xp,
+        current_price: GameState.getTotalValue(),
+        timestamp: new Date().toISOString()
+      };
+
+      const result = await window.dataSdk.create(profileData);
+      
+      if (result.isOk) {
+        showToast('💾 Profile berhasil disimpan!', 'success');
+      } else {
+        showToast('❌ Gagal menyimpan profile', 'error');
+      }
+    }
+
+    function loadProfile() {
+      showToast('📂 Load profile feature coming soon...', 'info');
+    }
+
+    function exportProfile() {
+      const data = {
+        name: GameState.userName,
+        level: GameState.level,
+        xp: GameState.xp,
+        cash: GameState.cash,
+        portfolio: GameState.portfolio,
+        totalValue: GameState.getTotalValue(),
+        totalPnL: GameState.getTotalPnL()
+      };
+
+      const json = JSON.stringify(data, null, 2);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `vetsim-profile-${Date.now()}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+      
+      showToast('📤 Profile exported!', 'success');
+    }
+
+    // ==================== TOAST NOTIFICATIONS ====================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      
+      const colors = {
+        success: 'bg-emerald-600',
+        error: 'bg-red-600',
+        warning: 'bg-amber-600',
+        info: 'bg-blue-600'
+      };
+      
+      toast.className = `${colors[type]} px-4 py-3 rounded-xl shadow-lg slide-in flex items-center gap-3 max-w-sm`;
+      toast.innerHTML = `<span class="text-sm font-medium">${message}</span>`;
+      
+      container.appendChild(toast);
+      
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(100%)';
+        toast.style.transition = 'all 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }, 4000);
+    }
+
+    // ==================== MOBILE SECTION TOGGLE ====================
+    function showSection(section) {
+      const buttons = document.querySelectorAll('nav button');
+      buttons.forEach((btn, i) => {
+        const sections = ['market', 'portfolio', 'leader', 'profile'];
+        if (sections[i] === section) {
+          btn.classList.add('text-blue-400');
+          btn.classList.remove('text-slate-400');
+        } else {
+          btn.classList.remove('text-blue-400');
+          btn.classList.add('text-slate-400');
+        }
+      });
+    }
+
+    // ==================== INITIALIZE ====================
+    initializeApp();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9c79122f74ce807d',t:'MTc3MDAyODgzMy4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
